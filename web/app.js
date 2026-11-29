@@ -206,7 +206,11 @@
     canGoBack: () => !!mic?.busy() || !$('#lb').hidden || S.tab !== 'all' || !!S.q,
     back: () => { if (mic?.busy()) return mic.cancel(); if (!$('#lb').hidden) { $('#lb').hidden = true; return true; } if (S.tab !== 'all') { tab('all'); return true; } if (S.q) { clearSearch(); return true; } return false; }
   });
-  const feedback = message => { $('#voice-status').hidden = !message; $('#voice-status').textContent = message; };
+  const feedback = (message, link) => {
+    const el = $('#voice-status'); el.hidden = !message; el.textContent = message;
+    // One tap to Search inside Wizard (wizard-ux#2107): a link only the mic sets, to this Wizard's own shell.
+    if (message && link?.href?.startsWith('/wizard-os-home/')) { const a = document.createElement('a'); a.href = link.href; a.target = '_top'; a.textContent = link.text; el.append(' ', a); }
+  };
   mic = window.SearchMic?.register({ button: $('#mic'), feedback, run: q => run(q) }) || null;
   function voiceView(result) {
     S.es?.close(); S.seq++; S.q = result.q;
