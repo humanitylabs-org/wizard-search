@@ -198,7 +198,7 @@ def norm_q(q: str) -> str:
     return re.sub(r"\s+", " ", (q or "")).strip()[:300].rstrip(" .,;:!?…。！？、")
 
 
-def curl(url: str, *, socks: bool, timeout: int = 15, binary: bool = False, max_bytes: int = 0):
+def curl(url: str, *, socks: bool, timeout: int = 15, binary: bool = False, max_bytes: int = 0, referer: str = ""):
     if socks and not SOCKS:
         raise RuntimeError("SOCKS egress is not configured")
     args = ["curl", "-s", "-L", "--max-redirs", "4", "-m", str(timeout), "-A", UA, "--compressed",
@@ -207,6 +207,8 @@ def curl(url: str, *, socks: bool, timeout: int = 15, binary: bool = False, max_
         args += ["-x", SOCKS]
     if max_bytes:
         args += ["--max-filesize", str(max_bytes)]
+    if referer:
+        args += ["-e", referer]
     if binary:
         # Never follow an image publisher redirect into a private network.
         args += ["--max-redirs", "0", "--proto", "=http,https"]
@@ -398,6 +400,7 @@ def image_search(q: str) -> dict:
         iid = hashlib.sha1(it["full"].encode()).hexdigest()[:20]
         IMG_IDS.put(iid, it["full"])
         IMG_IDS.put("t" + iid, it["thumb"])
+        IMG_IDS.put("p" + iid, it["page"])  # the result's page: publishers that refuse hotlinks accept it as Referer
         it["id"] = iid
         it["host"] = urllib.parse.urlsplit(it["page"] or it["full"]).hostname or ""
         it["host"] = re.sub(r"^www\.", "", it["host"])
@@ -966,18 +969,56 @@ def public_host(url: str) -> bool:
         return False
 
 
-def fetch_image(url: str):
+IMG_MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"GIF87a", "image/gif"),
+             (b"GIF89a", "image/gif"))
+
+
+def sniff_image(body: bytes) -> str:
+    """The real image type from the first bytes, for publishers that label images application/octet-stream."""
+    for magic, ctype in IMG_MAGIC:
+        if body.startswith(magic):
+            return ctype
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "image/webp"
+    if body[4:8] == b"ftyp" and body[8:12] in (b"avif", b"avis"):
+        return "image/avif"
+    return ""
+
+
+def _referers(url: str, page: str = "") -> list[str]:
+    """Referer variants to try: the result's page first, then the image's own origin (wizard-search#82)."""
+    out = []
+    if page.startswith(("https://", "http://")):
+        out.append(page)
+    parts = urllib.parse.urlsplit(url)
+    origin = f"{parts.scheme}://{parts.netloc}/"
+    if origin not in out:
+        out.append(origin)
+    return out
+
+
+def fetch_image(url: str, page: str = ""):
     if not public_host(url):
         return None
+    referers = _referers(url, page)
     for socks in (False, True):
+        if socks and not SOCKS:
+            continue
         if not socks and not public_host(url):
             continue
-        try:
-            code, ctype, body = curl(url, socks=socks, timeout=15, binary=True, max_bytes=20_000_000)
-        except Exception:
-            continue
-        if code == 200 and ctype.startswith("image/") and body:
-            return ctype, body
+        for i, ref in enumerate(referers):
+            try:
+                code, ctype, body = curl(url, socks=socks, timeout=15, binary=True, max_bytes=20_000_000, referer=ref)
+            except Exception:
+                break
+            if code == 200 and body:
+                if ctype.startswith("image/"):
+                    return ctype, body
+                real = sniff_image(body)
+                if real:
+                    return real, body
+            if code not in (401, 403) or i == len(referers) - 1:
+                break  # only a refused hotlink is worth asking again with the other Referer
     return None
 
 
@@ -1140,10 +1181,20 @@ class H(BaseHTTPRequestHandler):
                 thumb = m.group(1) == "thumb"
                 got = (THUMBS if thumb else FULLS).get(m.group(2))
                 if not got:
-                    got = fetch_image(src)
+                    got = fetch_image(src, IMG_IDS.get("p" + m.group(2)) or "")
                     if got and thumb and len(got[1]) < 400_000:
                         THUMBS.put(m.group(2), got)
                     elif got and not thumb and len(got[1]) < 6_000_000:
+                        FULLS.put(m.group(2), got)
+                if not got and not thumb:
+                    # The publisher refuses or lost the full-size file: View and Save get the thumbnail rather than nothing.
+                    got = THUMBS.get(m.group(2))
+                    tsrc = IMG_IDS.get("t" + m.group(2))
+                    if not got and tsrc:
+                        got = fetch_image(tsrc, IMG_IDS.get("p" + m.group(2)) or "")
+                        if got and len(got[1]) < 400_000:
+                            THUMBS.put(m.group(2), got)
+                    if got:
                         FULLS.put(m.group(2), got)
                 if not got:
                     return self._send(502, b"image unavailable", "text/plain")
