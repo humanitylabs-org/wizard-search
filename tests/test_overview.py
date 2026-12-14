@@ -113,6 +113,23 @@ class OverviewBoxTests(unittest.TestCase):
         self.assertNotIn('From the model, not the sources', self.r['grounded']['html'])
 
 
+class OperatorProxyIgnored(unittest.TestCase):
+    def test_old_operator_proxy_setting_sends_nothing(self):
+        # wizard-os#1623: TINFOIL_PROXY_URL (+ TINFOIL_API_KEY) sent queries to any URL with no enclave check. It is no
+        # longer read: with no Tinfoil app link there is no AI route at all (fails closed), even with both set.
+        import os
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as data:
+            env = dict(os.environ, TINFOIL_PROXY_URL='http://proxy.invalid/v1/chat/completions', TINFOIL_API_KEY='k',
+                       WIZARD_SEARCH_DATA=data, SEARXNG_URL='http://searx.invalid:8080')
+            code = ("import json, server; c = server.configuration(); "
+                    "print(json.dumps([server.llm(), c['capabilities']['overview'], c['providers']['tinfoil']]))")
+            out = subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout.strip().splitlines()[-1]), [None, False, False])
+
+
 class OverviewTests(unittest.TestCase):
     def setUp(self):
         self.patches = [patch.object(s, 'llm', lambda: {'via': 'tinfoil-app', 'url': 'http://llm.invalid/v1/chat/completions', 'key': 'x', 'model': s.LLM_MODEL, 'translate': s.TRANSLATE_MODEL, 'fallback': s.TRANSLATE_FALLBACK, 'vision': s.VISION_MODEL}),

@@ -57,10 +57,10 @@
   function paintAi(p) {
     const on = p.mode !== 'off', t = p.tinfoil || {};
     $('#ai').hidden = !(on || t.installed);
-    $('#ai-btn').hidden = p.mode === 'proxy' || (!on && !t.connected);
+    $('#ai-btn').hidden = !on && !t.connected;
     $('#ai-btn').textContent = on ? 'Turn off' : 'Turn on';
     $('#ai-btn').setAttribute('aria-pressed', String(on));
-    $('#ai-sub').textContent = p.mode === 'proxy' ? 'On · set up by your server admin.' : on ? `On · private answers from Tinfoil (${p.model}).`
+    $('#ai-sub').textContent = on ? `On · private answers from Tinfoil (${p.model}).`
       : t.connected ? 'A short private answer above your results, from Tinfoil. Uses your Tinfoil credit.' : 'Connect Tinfoil in the Tinfoil app first, then turn this on here.';
     if (S.config) { S.config.capabilities.overview = on && S.config.state !== 'setup_required'; $('#ov').hidden = !S.config.capabilities.overview; }
     return p;
