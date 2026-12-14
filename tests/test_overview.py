@@ -115,7 +115,7 @@ class OverviewBoxTests(unittest.TestCase):
 
 class OverviewTests(unittest.TestCase):
     def setUp(self):
-        self.patches = [patch.object(s, 'LLM_URL', 'http://llm.invalid/v1/chat/completions'),
+        self.patches = [patch.object(s, 'llm', lambda: {'via': 'tinfoil-app', 'url': 'http://llm.invalid/v1/chat/completions', 'key': 'x', 'model': s.LLM_MODEL, 'translate': s.TRANSLATE_MODEL, 'fallback': s.TRANSLATE_FALLBACK, 'vision': s.VISION_MODEL}),
                         patch.object(s, 'web_search', fake_web),
                         patch.object(s, 'WEB_CACHE', s.TTLCache(100, 60)), patch.object(s, 'OVR_CACHE', s.TTLCache(100, 60))]
         for p in self.patches:

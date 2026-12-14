@@ -129,7 +129,7 @@ class RelevanceTests(unittest.TestCase):
                 def __exit__(self, *a): return False
                 def read(self): return json.dumps({'choices': [{'message': {'content': 'The Yoneda lemma says...'}}]}).encode()
             return R()
-        with patch.multiple(s, LLM_URL='http://llm.invalid/v1/chat/completions', TINFOIL_KEY='x',
+        with patch.multiple(s, llm=lambda: {'via': 'tinfoil-app', 'url': 'http://llm.invalid/v1/chat/completions', 'key': 'x', 'model': s.LLM_MODEL, 'translate': s.TRANSLATE_MODEL, 'fallback': s.TRANSLATE_FALLBACK, 'vision': s.VISION_MODEL},
                             web_search=lambda q: {'q': q, 'source': 'searxng', 'results': []},
                             WEB_CACHE=s.TTLCache(10, 60), OVR_CACHE=s.TTLCache(10, 60)), \
                 patch.object(s.urllib.request, 'urlopen', fake_llm):

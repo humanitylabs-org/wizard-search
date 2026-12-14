@@ -82,20 +82,6 @@
     },
     {
       "type": "text",
-      "label": "Tinfoil chat completions endpoint",
-      "env_variable": "TINFOIL_PROXY_URL",
-      "required": false,
-      "default": ""
-    },
-    {
-      "type": "password",
-      "label": "Tinfoil API key",
-      "env_variable": "TINFOIL_API_KEY",
-      "required": false,
-      "default": ""
-    },
-    {
-      "type": "text",
       "label": "Overview model",
       "env_variable": "WIZARD_SEARCH_MODEL",
       "required": false,

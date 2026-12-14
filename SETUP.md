@@ -72,19 +72,16 @@ When the Tinfoil app is installed and connected on the same box, the Search star
 for a Search-only box token, and Search keeps it 0600 in its `search-data` volume. Search never sees the
 Tinfoil API key. Turn off (or Remove on the Tinfoil page) revokes it. Boxes without Tinfoil see no switch.
 `WIZARD_SEARCH_TINFOIL_APP` (default `http://wizard-tinfoil:18804`) names the peer. Overviews spend the
-owner's Tinfoil credit. An operator `TINFOIL_PROXY_URL` (below) takes precedence over the switch.
+owner's Tinfoil credit. The Tinfoil app is the only AI route.
 
-## Optional inference (operator proxy)
+## AI models (through the Tinfoil app only)
 
-`TINFOIL_PROXY_URL` is the COMPLETE reachable Tinfoil proxy chat endpoint ending in
-`/v1/chat/completions`; optional `TINFOIL_API_KEY` is sent as Bearer auth. Use the recipient's
-existing Tinfoil proxy, not a guessed public API or another vendor. Overview needs web search
-AND this endpoint; translations/OCR also use it. Models: `WIZARD_SEARCH_MODEL=gpt-oss-120b`,
-`WIZARD_TRANSLATE_MODEL=gemma4-31b`, `WIZARD_TRANSLATE_FALLBACK=gpt-oss-120b`,
-`WIZARD_VISION_MODEL=gemma4-31b`. Operator must verify those models on their proxy.
-Do not copy an old host's loopback URLs: 127.0.0.1 inside the app container means this app,
-not another container or the physical host. Prefer same-network service DNS; use an explicitly
-configured host gateway only where the host actually exposes that dependency safely.
+Overviews, translations and screenshot reading go only through the linked Tinfoil app, whose official SDK verifies
+Tinfoil's secure enclave before anything is sent (wizard-os issue 1623). The old operator setting
+`TINFOIL_PROXY_URL` (+ `TINFOIL_API_KEY`) is no longer read: it sent queries to whatever URL it named with no
+enclave check in Search. Models: `WIZARD_SEARCH_MODEL=gpt-oss-120b`, `WIZARD_TRANSLATE_MODEL=gemma4-31b`,
+`WIZARD_TRANSLATE_FALLBACK=gpt-oss-120b`, `WIZARD_VISION_MODEL=gemma4-31b`, each picked from the models the
+Tinfoil app offers.
 
 ## Secret custody and upgrade
 
