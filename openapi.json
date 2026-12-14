@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wizard Search",
-    "version": "0.3.19"
+    "version": "0.3.20"
   },
   "paths": {
     "/api/health": {
