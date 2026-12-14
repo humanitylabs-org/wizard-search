@@ -43,7 +43,6 @@ WEB_ROOT = os.path.realpath(WEB)
 PREFIX = os.environ.get("WIZARD_SEARCH_BASE", "/wizard-search").rstrip("/")
 PORT = int(os.environ.get("WIZARD_SEARCH_PORT", "9288"))
 SOCKS = os.environ.get("WIZARD_SEARCH_SOCKS", "")
-LLM_URL = os.environ.get("TINFOIL_PROXY_URL", "")
 LLM_MODEL = os.environ.get("WIZARD_SEARCH_MODEL", "gpt-oss-120b")
 FIRECRAWL_URL = os.environ.get("FIRECRAWL_ROUTER_URL", "")
 # Free, keyless default: the SearXNG metasearch sidecar that ships in this app's Compose file.
@@ -51,10 +50,11 @@ SEARXNG_URL = os.environ.get("SEARXNG_URL", "").rstrip("/")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36"
 
 
-TINFOIL_KEY = os.environ.get("TINFOIL_API_KEY", "")
 # Optional AI overviews through the Tinfoil app on this box: the owner turns them on from Search's page, Tinfoil
-# issues Search its own box-only token, and Search keeps it in DATA_DIR (0600). TINFOIL_PROXY_URL (operator
-# setting) still wins when set. Search never sees the Tinfoil API key.
+# issues Search its own box-only token, and Search keeps it in DATA_DIR (0600). Search never sees the Tinfoil API key.
+# The Tinfoil app is the only AI route (wizard-os issue 1623): its official SDK verifies Tinfoil's enclave before
+# anything is sent. The old operator setting TINFOIL_PROXY_URL (+ TINFOIL_API_KEY) sent queries to any URL it named,
+# with no enclave check here, so it is no longer read.
 DATA_DIR = Path(os.environ.get("WIZARD_SEARCH_DATA", "/data"))
 TINFOIL_APP = os.environ.get("WIZARD_SEARCH_TINFOIL_APP", "http://wizard-tinfoil:18804").rstrip("/")
 LINK_FILE = "overview-provider.json"
@@ -76,10 +76,7 @@ def _pick(models: list, *want: str) -> str:
 
 
 def llm() -> dict | None:
-    """Where AI calls go right now: the operator's proxy, the linked Tinfoil app, or nowhere."""
-    if LLM_URL:
-        return {"via": "proxy", "url": LLM_URL, "key": TINFOIL_KEY, "model": LLM_MODEL, "translate": TRANSLATE_MODEL,
-                "fallback": TRANSLATE_FALLBACK, "vision": VISION_MODEL}
+    """Where AI calls go right now: the linked Tinfoil app, or nowhere."""
     link = _link()
     if not link:
         return None
@@ -849,7 +846,7 @@ def _llm(model: str, messages: list, max_tokens: int, timeout: int) -> str:
     cfg = llm() or {}
     req = urllib.request.Request(cfg.get("url", ""), data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": "Bearer " + cfg.get("key", "")})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310 loopback Tinfoil proxy
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310 box-only Tinfoil app
         d = json.load(r)
     return (d["choices"][0]["message"].get("content") or "").strip()
 

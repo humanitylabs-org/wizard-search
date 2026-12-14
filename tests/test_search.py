@@ -19,7 +19,7 @@ spec.loader.exec_module(s)
 class SearchTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.env = patch.multiple(s, SEARXNG_URL='', SOCKS='', LLM_URL='', TINFOIL_KEY='', BD_TOKEN='', FC_CLOUD_KEY='', FIRECRAWL_URL='', PREFIX='')
+        cls.env = patch.multiple(s, SEARXNG_URL='', SOCKS='', BD_TOKEN='', FC_CLOUD_KEY='', FIRECRAWL_URL='', PREFIX='')
         cls.env.start()
         cls.server = s.ThreadingHTTPServer(('127.0.0.1', 0), s.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)

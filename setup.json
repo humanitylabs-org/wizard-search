@@ -56,16 +56,6 @@
       "default": "mcp_unlocker",
       "secret": false
     },
-    "TINFOIL_PROXY_URL": {
-      "description": "Tinfoil chat completions endpoint",
-      "default": "",
-      "secret": false
-    },
-    "TINFOIL_API_KEY": {
-      "description": "Tinfoil API key",
-      "default": "",
-      "secret": true
-    },
     "WIZARD_SEARCH_MODEL": {
       "description": "Overview model",
       "default": "gpt-oss-120b",
@@ -109,9 +99,7 @@
     },
     "overview": {
       "requires_capability": "web",
-      "all_of": [
-        "TINFOIL_PROXY_URL"
-      ]
+      "all_of": []
     }
   },
   "checks": {
