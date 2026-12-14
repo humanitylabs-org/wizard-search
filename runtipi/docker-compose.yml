@@ -1,7 +1,7 @@
 services:
   wizard-search:
     # Public multi-arch image built from this repo by .github/workflows/image.yml (app/Dockerfile).
-    image: ghcr.io/humanitylabs-org/wizard-search:sha-52ad9be233cb241f68ad1f53f9aca49c6ec56f60@sha256:6f5d65d4f3a849389f995fdde9350ebf64bfe56687eab75176eb4962f0d95498
+    image: ghcr.io/humanitylabs-org/wizard-search:sha-09fece46366496d8a4fa26e0cfa28b658a97de64@sha256:514ae4581b6fbc12870dd80ab7ec99057b3fd12c57ba471ffcbb6e49026ca7ec
     user: '1000:1000'
     read_only: true
     cap_drop: [ALL]
