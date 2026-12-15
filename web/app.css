@@ -101,3 +101,12 @@ html:not([data-config-known]) #setup{display:none}
 main{padding-bottom:calc(96px + var(--kb,0px) + env(safe-area-inset-bottom,0px))}
 .tabs{padding-top:2px}
 }
+/* Turn on card (#93): the overview slot while overviews are off and Tinfoil is connected. */
+.ov:has(.ov-on){padding:10px 12px}
+.ov-on{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+.ov-on-t{flex:1 1 12rem;min-width:0;color:var(--ink2);font-size:.95rem;line-height:1.4}
+.ov-on-t i{font-style:normal;color:var(--link)}
+.ov-on .ai-btn{min-height:36px}
+.ov-on a.ai-btn{display:inline-flex;align-items:center;text-decoration:none}
+.ov-on-later{flex:none;min-height:36px;padding:0 8px;border:0;background:transparent;color:var(--ink3);font:inherit;cursor:pointer}
+.ai.ai-here{outline:2px solid var(--link);outline-offset:2px}

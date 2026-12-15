@@ -113,6 +113,40 @@ class OverviewBoxTests(unittest.TestCase):
         self.assertNotIn('From the model, not the sources', self.r['grounded']['html'])
 
 
+@unittest.skipUnless(shutil.which('node'), 'node not installed')
+class TurnOnCardTests(unittest.TestCase):
+    """#93: overviews off and Tinfoil connected: the overview slot offers a one-tap Turn on."""
+    @staticmethod
+    def run_mode(mode):
+        out = subprocess.run(['node', str(ROOT / 'tests/ov_harness.cjs'), mode], capture_output=True, text=True, timeout=30)
+        if out.returncode:
+            raise AssertionError(out.stderr)
+        return json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_card_turns_on_and_streams_the_overview(self):
+        r = self.run_mode('on')
+        self.assertFalse(r['off']['hidden'])
+        self.assertIn('AI overview is off', r['off']['html'])
+        self.assertIn('data-ovon="on"', r['off']['html'])
+        self.assertEqual(r['posts'], ['/wizard-tinfoil/api/app-tokens', '/wizard-search/api/overview-provider'])
+        self.assertIn('Use hum to search', r['on']['html'])
+        self.assertNotIn('ov-on', r['on']['html'])
+
+    def test_not_now_hides_it_on_this_device(self):
+        r = self.run_mode('later')
+        self.assertTrue(r['later']['hidden'])
+        self.assertTrue(r['again']['hidden'])
+        self.assertEqual(r['posts'], [])
+
+    def test_no_card_without_tinfoil(self):
+        self.assertTrue(self.run_mode('no-tinfoil')['off']['hidden'])
+
+    def test_refused_in_the_sheet_opens_search_at_ai(self):
+        r = self.run_mode('refused')
+        self.assertTrue(r['own'])
+        self.assertIn('href="/wizard-search/#ai"', r['on']['html'])
+
+
 class OperatorProxyIgnored(unittest.TestCase):
     def test_old_operator_proxy_setting_sends_nothing(self):
         # wizard-os#1623: TINFOIL_PROXY_URL (+ TINFOIL_API_KEY) sent queries to any URL with no enclave check. It is no

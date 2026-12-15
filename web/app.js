@@ -21,7 +21,7 @@
     $('#setup-status').textContent = d.state === 'setup_required' ? 'Setup required: connect a search provider.' : missing.length ? `Optional setup: ${missing.join(', ')} unavailable.` : 'Search providers configured.';
     // Optional extras (e.g. AI overview) stay quiet: only a box with no search provider at all shows setup.
     $('#setup').hidden = d.state !== 'setup_required';
-    $('#ov').hidden = !d.capabilities.overview;
+    $('#ov').hidden = !d.capabilities.overview && !$('#ov .ov-on'); // the Turn on card (#93) stays until paintAi decides
     if (!window.WizardApp) { $('#setup').hidden = false; $('#setup-status').textContent = 'Wizard shared client missing. Configure /wizard-os-home/core/app-client.js at the gateway.'; }
     document.documentElement.setAttribute('data-config-known', '');
   }
@@ -53,8 +53,51 @@
   // same origin, owner's page) for a Search-only token and hands it to Search's server; Turn off revokes it.
   const TINFOIL = new URL('../wizard-tinfoil/', location.href).pathname;
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Wizard-Request': '1' }, body: JSON.stringify(body) })
-    .then(r => r.json().then(j => r.ok ? j : Promise.reject(new Error(j.error || r.status))));
+    .then(r => r.json().catch(() => ({})).then(j => r.ok ? j : Promise.reject(Object.assign(new Error(j.error || r.status), { status: r.status }))));
+  async function turnOn() {
+    const g = await post(`${TINFOIL}api/app-tokens`, { app: 'wizard-search' });
+    const p = paintAi(await post(`${BASE}api/overview-provider`, { provider: 'tinfoil', token: g.token, models: g.models, recommended: g.recommended }));
+    remember('ai', p); return p;
+  }
+  // Turn on card (#93): with overviews off and Tinfoil connected, the overview slot of a results page offers a one-tap
+  // Turn on (also in the link sheet, which never shows the start screen's AI overviews section). Not now: this device.
+  const CARD_LATER = 'wizard-search:ov-card-later';
+  const OWN_AI = `${BASE}#ai`;
+  const cardLater = () => { try { return window.localStorage.getItem(CARD_LATER) === '1'; } catch (_) { return false; } };
+  const offerOn = () => !!S.config && !S.config.capabilities.overview && S.config.state !== 'setup_required'
+    && S.ai?.mode === 'off' && !!S.ai.tinfoil?.connected && !cardLater();
+  function paintCard(refused) {
+    $('#ov').hidden = false;
+    $('#ov').innerHTML = `<div class="ov-on" role="group" aria-label="AI overview">${refused
+      ? `<span class="ov-on-t">Turn on AI overviews on Search's own page.</span><a class="ai-btn" data-ovon="own" href="${esc(OWN_AI)}" target="_blank" rel="noopener">Open Search ↗</a>`
+      : '<span class="ov-on-t"><i>✦</i> AI overview is off</span><button type="button" class="ai-btn" data-ovon="on">Turn on</button><button type="button" class="ov-on-later" data-ovon="later">Not now</button>'}</div>`;
+  }
+  function ovOff() { // the overview slot while overviews are off: the card, or nothing
+    if (offerOn()) { if (!$('#ov .ov-on')) paintCard(); $('#ov').hidden = false; }
+    else { $('#ov').hidden = true; if ($('#ov .ov-on')) $('#ov').innerHTML = ''; }
+  }
+  function ovNow() { // overviews just came on: the current query's overview streams in
+    S.ov = null;
+    if (S.q && S.tab === 'all') { $('#ov').hidden = false; $('#ov').innerHTML = shimmer(); streamOv(S.seq, S.q); }
+    else $('#ov').innerHTML = '';
+  }
+  // The trusted-page check refused (or blocked) the token request, e.g. inside the link sheet: Search's own page opens
+  // at its AI overviews section (the shell routes the link), and the card keeps that link.
+  const refusedHere = e => e?.status === 401 || e?.status === 403 || e instanceof TypeError;
+  function openOwn() { paintCard(true); $('#ov [data-ovon="own"]').click(); }
+  $('#ov').addEventListener('click', async e => {
+    const b = e.target.closest?.('[data-ovon]'); if (!b || b.dataset.ovon === 'own') return;
+    if (b.dataset.ovon === 'later') { try { window.localStorage.setItem(CARD_LATER, '1'); } catch (_) {} ovOff(); return; }
+    b.disabled = true;
+    try { await turnOn(); }
+    catch (err) {
+      if (refusedHere(err) && window.parent !== window) return openOwn();
+      paintCard();
+      $('#ov .ov-on-t').textContent = `Could not turn on AI overviews (${err.message}). Check the Tinfoil app and try again.`;
+    }
+  });
   function paintAi(p) {
+    S.ai = p;
     const on = p.mode !== 'off', t = p.tinfoil || {};
     $('#ai').hidden = !(on || t.installed);
     $('#ai-btn').hidden = !on && !t.connected;
@@ -62,11 +105,20 @@
     $('#ai-btn').setAttribute('aria-pressed', String(on));
     $('#ai-sub').textContent = on ? `On · private answers from Tinfoil (${p.model}).`
       : t.connected ? 'A short private answer above your results, from Tinfoil. Uses your Tinfoil credit.' : 'Connect Tinfoil in the Tinfoil app first, then turn this on here.';
-    if (S.config) { S.config.capabilities.overview = on && S.config.state !== 'setup_required'; $('#ov').hidden = !S.config.capabilities.overview; }
+    if (S.config) {
+      const was = S.config.capabilities.overview;
+      S.config.capabilities.overview = on && S.config.state !== 'setup_required';
+      if (!S.config.capabilities.overview) ovOff(); else if (!was) ovNow(); else $('#ov').hidden = false;
+    }
     return p;
   }
   if (lastSeen?.ai && S.config) paintAi(lastSeen.ai);
   const aiReady = configReady.then(() => fetch(`${BASE}api/overview-provider`).then(r => r.json())).then(p => { paintAi(p); remember('ai', p); }).catch(() => {});
+  // Search's own page at its AI overviews section (#93: where the Turn on card sends a refused request).
+  if (location.hash === '#ai') aiReady.then(() => {
+    const s = $('#ai'); if (s.hidden || S.q) return;
+    s.classList.add('ai-here'); s.scrollIntoView({ block: 'center' }); $('#ai-btn').focus({ preventScroll: true });
+  });
   $('#ai-btn').addEventListener('click', async () => {
     const b = $('#ai-btn'), on = b.getAttribute('aria-pressed') === 'true'; b.disabled = true;
     try {
@@ -74,8 +126,7 @@
         remember('ai', paintAi(await post(`${BASE}api/overview-provider`, { provider: 'off' })));
         post(`${TINFOIL}api/app-tokens/remove`, { app: 'wizard-search' }).catch(() => {});
       } else {
-        const g = await post(`${TINFOIL}api/app-tokens`, { app: 'wizard-search' });
-        remember('ai', paintAi(await post(`${BASE}api/overview-provider`, { provider: 'tinfoil', token: g.token, models: g.models, recommended: g.recommended })));
+        await turnOn();
       }
     } catch (e) { $('#ai-sub').textContent = `Could not change AI overviews (${e.message}). Check the Tinfoil app and try again.`; }
     finally { b.disabled = false; }
@@ -99,7 +150,7 @@
     q = String(q || '').trim(); if (!q) return;
     S.q = q; S.images = S.web = S.ov = null; S.seq++;
     $('#q').value = q; $('#clear').hidden = false; $('#q').blur();
-    $('#ov').hidden = !S.config?.capabilities.overview; if (S.config?.capabilities.overview) $('#ov').innerHTML = shimmer(); $('#web').innerHTML = ''; $('#strip').innerHTML = ''; $('#grid').innerHTML = '<p class="note">Finding images…</p>';
+    if (S.config?.capabilities.overview) { $('#ov').hidden = false; $('#ov').innerHTML = shimmer(); } else ovOff(); $('#web').innerHTML = ''; $('#strip').innerHTML = ''; $('#grid').innerHTML = '<p class="note">Finding images…</p>';
     tab(t || S.tab);
   }
   function ensure() {
@@ -130,8 +181,8 @@
   function paintOv() {
     const d = S.ov, el = $('#ov');
     if (!d || d === 'loading' || (d.streaming && !d.answer)) { el.innerHTML = shimmer(); return; }
-    el.hidden = !S.config?.capabilities.overview;
-    if (el.hidden) { el.innerHTML = ''; return; }
+    if (!S.config?.capabilities.overview) return ovOff();
+    el.hidden = false;
     // Never vanish after the shimmer (#58): a query the model can't make sense of gets one plain line.
     if (!d.answer) { el.innerHTML = `<h3><i>✦</i> AI overview</h3><p class="dim">${d.error === 'setup_required' ? setupText : d.error === 'no results' ? 'No sources found for an overview.' : d.error === 'no answer' ? 'No overview for this search.' : 'Overview unavailable right now.'}</p>`; return; }
     const src = Object.fromEntries((d.sources || []).map(s => [s.n, s]));
@@ -253,6 +304,6 @@
     const q = p.get('q'), t = p.get('tab') === 'images' ? 'images' : 'all';
     if (voice) voice.restoreQuery(q).then(restored => { if (!restored) run(q, t); }).catch(() => feedback('Voice storage unavailable. Type a query to search; previous voice requests will not be replayed.'));
     else run(q, t);
-  } else setTimeout(() => { if (!window.WizardApp?.hosted) $('#q').focus(); }, 50); // Hosted orb defaults to Search; explicit field focus still dictates.
+  } else setTimeout(() => { if (!window.WizardApp?.hosted && location.hash !== '#ai') $('#q').focus(); }, 50); // Hosted orb defaults to Search; explicit field focus still dictates.
   window.WizardSearch = { run, tab, state: () => ({ q: S.q, tab: S.tab, images: S.images?.images?.length || 0, web: S.web?.results?.length || 0, overview: !!S.ov?.answer && !S.ov?.streaming, streaming: !!S.ov?.streaming }) };
 })();
