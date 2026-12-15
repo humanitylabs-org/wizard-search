@@ -55,7 +55,7 @@ const gateway = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'text/plain' }); return res.end(fs.readFileSync(f));
   }
   // A same-origin frame standing in for the shell's link sheet (a search from a chat's selection menu).
-  if (u.pathname === '/sheet/') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(`<!doctype html><body style="margin:0"><iframe id="sheet" src="/wizard-search/${u.search}" style="border:0;width:100vw;height:100vh"></iframe>`); }
+  if (u.pathname === '/sheet/') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><body style="margin:0"><iframe id="sheet" src="/wizard-search/?q=Yoneda+lemma" style="border:0;width:100vw;height:100vh"></iframe>'); }
   if (u.pathname === '/wizard/v1/bootstrap') return json(res, { bootstrap: 1, settings: {}, capabilities: {} });
   if (u.pathname.startsWith('/wizard-tinfoil/')) return tinfoil(req, res, u.pathname.slice('/wizard-tinfoil'.length));
   if (u.pathname === '/wizard-search/api/images') return json(res, { images: [] });
@@ -81,7 +81,7 @@ const gateway = http.createServer((req, res) => {
       const where = `${vw}px`;
       const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
       const fresh = async (url = base + q) => { const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); await page.goto(url); return page; };
-      const sheet = async () => { const page = await fresh(new URL(base).origin + '/sheet/' + q); const h = await page.waitForSelector('#sheet'); const f = await h.contentFrame(); await f.waitForSelector('#web li .t'); await f.waitForTimeout(600); return { page, f }; };
+      const sheet = async () => { const page = await fresh(new URL(base).origin + '/sheet/'); const h = await page.waitForSelector('#sheet'); const f = await h.contentFrame(); await f.waitForSelector('#web li .t'); await f.waitForTimeout(600); return { page, f }; };
       // 1. Tinfoil connected, overviews off: the card sits in the overview slot; one tap and the overview streams in.
       T.connected = true; T.refuse = false; await off();
       let page = await fresh();
