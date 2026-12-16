@@ -127,12 +127,13 @@ class SearchTests(unittest.TestCase):
         import tempfile
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         good = 'x' * 40
+        new_tinfoil = False
         class Fake(BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def _j(self, code, obj):
                 b = json.dumps(obj).encode(); self.send_response(code); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(b)
             def do_GET(self):
-                if self.path == '/api/connection': return self._j(200, {'status': 'connected', 'credentialStored': True})
+                if self.path == '/api/connection': return self._j(200, {'status': 'connected', 'credentialStored': True, **({'apps': []} if new_tinfoil else {})})
                 if self.path == '/v1/models':
                     if self.headers.get('Authorization') != 'Bearer ' + good: return self._j(401, {'error': 'no'})
                     return self._j(200, {'data': [{'id': 'gpt-oss-120b'}, {'id': 'kimi-k3'}]})
@@ -142,8 +143,11 @@ class SearchTests(unittest.TestCase):
         try:
             with patch.object(s, 'TINFOIL_APP', 'http://127.0.0.1:%d' % fake.server_port), patch.object(s, 'DATA_DIR', Path(tmp.name)), patch.object(s, 'SEARXNG_URL', 'http://searx.invalid:8080'):
                 s.TINFOIL_PROBE['at'] = 0
+                _, d = self.request('/api/overview-provider')  # a Tinfoil older than 0.3.5: no app tokens (wizard-tinfoil#50)
+                self.assertEqual((d['mode'], d['tinfoil']), ('off', {'installed': True, 'connected': True, 'appTokens': False}))
+                new_tinfoil = True; s.TINFOIL_PROBE['at'] = 0
                 _, d = self.request('/api/overview-provider')
-                self.assertEqual((d['mode'], d['tinfoil']), ('off', {'installed': True, 'connected': True}))
+                self.assertEqual((d['mode'], d['tinfoil']), ('off', {'installed': True, 'connected': True, 'appTokens': True}))
                 self.assertFalse(self.request('/api/config')[1]['capabilities']['overview'])
                 h = {'Content-Type': 'application/json', 'X-Wizard-Request': '1'}
                 self.assertEqual(self.request('/api/overview-provider', {'provider': 'tinfoil', 'token': good}, {'Content-Type': 'application/json'})[0], 403)

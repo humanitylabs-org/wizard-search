@@ -141,6 +141,20 @@ class TurnOnCardTests(unittest.TestCase):
     def test_no_card_without_tinfoil(self):
         self.assertTrue(self.run_mode('no-tinfoil')['off']['hidden'])
 
+    def test_old_tinfoil_says_it_needs_an_update(self):
+        # wizard-tinfoil#50: a connected Tinfoil without app tokens (404 on POST /api/app-tokens) gets no Turn on.
+        r = self.run_mode('old-tinfoil')
+        self.assertFalse(r['off']['hidden'])
+        self.assertIn('Tinfoil needs an update', r['off']['html'])
+        self.assertNotIn('data-ovon="on"', r['off']['html'])
+        self.assertIn('Tinfoil needs an update', r['ai']['sub']); self.assertTrue(r['ai']['btnHidden'])
+        self.assertEqual(r['posts'], [])
+
+    def test_failed_turn_on_shows_no_status_code(self):
+        r = self.run_mode('failed')
+        self.assertEqual(r['msg'], 'Could not turn on AI overviews. Check the Tinfoil app and try again.')
+        self.assertNotRegex(r['msg'], r'\d')
+
     def test_refused_in_the_sheet_opens_search_at_ai(self):
         r = self.run_mode('refused')
         self.assertTrue(r['own'])
