@@ -1,11 +1,12 @@
 // Drives web/app.js's AI overview box with a tiny fake DOM and a fake EventSource (wizard-search#58).
 // Used by tests/test_overview.py. Prints one JSON line: what the #ov box shows for each scripted stream.
-// `node ov_harness.cjs on|later|no-tinfoil|refused`: overviews off with Tinfoil connected, the Turn on card (wizard-search#93).
+// `node ov_harness.cjs on|later|no-tinfoil|refused|old-tinfoil|failed`: overviews off with Tinfoil connected, the Turn on card
+// (wizard-search#93); old-tinfoil: a Tinfoil without app tokens; failed: its token request answers 404 (wizard-tinfoil#50).
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const MODE = process.argv[2] || '', CARD = !!MODE; // on | later | no-tinfoil | refused
+const MODE = process.argv[2] || '', CARD = !!MODE; // on | later | no-tinfoil | refused | old-tinfoil | failed
 const els = {}, store = {}, posts = [];
 function el(sel) {
   if (!els[sel]) {
@@ -26,9 +27,9 @@ const document = {
   createElement: t => el('new-' + t + Math.random()),
 };
 const config = { state: 'ready', capabilities: { web: true, images: true, overview: !CARD }, switches: {} };
-const tinfoil = { installed: true, connected: MODE !== 'no-tinfoil' };
+const tinfoil = { installed: true, connected: MODE !== 'no-tinfoil', appTokens: MODE !== 'old-tinfoil' };
 let provider = CARD ? { mode: 'off', model: null, tinfoil } : { mode: 'tinfoil-app', model: 'm', tinfoil };
-const refuse = MODE === 'refused' ? 403 : 0;
+const refuse = MODE === 'refused' ? 403 : MODE === 'failed' ? 404 : 0;
 let script = [];
 function FakeES() {
   const ls = {};
@@ -68,7 +69,8 @@ async function card() {
   script = [['sources', { sources: SRC }], ['delta', { t: 'Use hum to search [1].' }], ['done', { model: 'm', answer: 'Use hum to search [1].' }]];
   await ctx.WizardSearch.run('find a song by humming'); await tick(); out.off = box();
   if (MODE === 'later') { await tap('later'); out.later = box(); await ctx.WizardSearch.run('hum a song'); await tick(); out.again = box(); }
-  if (MODE === 'on' || MODE === 'refused') { await tap('on'); await tick(); out.on = box(); out.own = !!el('#ov [data-ovon="own"]').clicked; }
+  if (MODE === 'on' || MODE === 'refused' || MODE === 'failed') { await tap('on'); await tick(); out.on = box(); out.own = !!el('#ov [data-ovon="own"]').clicked; }
+  out.ai = { sub: el('#ai-sub').textContent, btnHidden: !!el('#ai-btn').hidden }; out.msg = el('#ov .ov-on-t').textContent;
   out.posts = posts;
   return out;
 }

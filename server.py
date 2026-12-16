@@ -91,14 +91,16 @@ TINFOIL_PROBE = {"at": 0.0, "data": None}
 
 
 def tinfoil_app_status(force: bool = False) -> dict:
-    """Is the Tinfoil app installed and connected on this box? Cached ~90 s; never raises."""
+    """Is the Tinfoil app installed and connected on this box, and can it hand out app tokens (its /api/connection
+    lists `apps` since Tinfoil 0.3.5; an older build answers POST /api/app-tokens with 404)? Cached ~90 s; never raises."""
     if not force and time.time() - TINFOIL_PROBE["at"] < 90 and TINFOIL_PROBE["data"] is not None:
         return TINFOIL_PROBE["data"]
-    out = {"installed": False, "connected": False}
+    out = {"installed": False, "connected": False, "appTokens": False}
     try:
         with urllib.request.urlopen(TINFOIL_APP + "/api/connection", timeout=2) as r:  # nosec B310 box-only peer
             d = json.load(r)
-        out = {"installed": True, "connected": d.get("status") == "connected" or bool(d.get("credentialStored"))}
+        out = {"installed": True, "connected": d.get("status") == "connected" or bool(d.get("credentialStored")),
+               "appTokens": isinstance(d.get("apps"), list)}
     except Exception:
         pass
     link = _link()

@@ -66,14 +66,21 @@
   const cardLater = () => { try { return window.localStorage.getItem(CARD_LATER) === '1'; } catch (_) { return false; } };
   const offerOn = () => !!S.config && !S.config.capabilities.overview && S.config.state !== 'setup_required'
     && S.ai?.mode === 'off' && !!S.ai.tinfoil?.connected && !cardLater();
+  // A connected Tinfoil too old to hand out app tokens (no `apps` in its status): say it needs an update, no Turn on.
+  const tinfoilOld = t => !!t?.connected && t.appTokens === false;
+  const NEEDS_UPDATE = 'Tinfoil needs an update before AI overviews can turn on. Update Tinfoil in the App Store, then come back.';
+  let cardKind = ''; // which card is up: on | old | own (refused here, links to Search's own page)
+  const wantCard = () => tinfoilOld(S.ai?.tinfoil) ? 'old' : 'on';
   function paintCard(refused) {
-    $('#ov').hidden = false;
+    $('#ov').hidden = false; cardKind = refused ? 'own' : wantCard();
     $('#ov').innerHTML = `<div class="ov-on" role="group" aria-label="AI overview">${refused
       ? `<span class="ov-on-t">Turn on AI overviews on Search's own page.</span><a class="ai-btn" data-ovon="own" href="${esc(OWN_AI)}" target="_blank" rel="noopener">Open Search ↗</a>`
+      : cardKind === 'old' ? `<span class="ov-on-t">${esc(NEEDS_UPDATE)}</span><button type="button" class="ov-on-later" data-ovon="later">Not now</button>`
       : '<span class="ov-on-t"><i>✦</i> AI overview is off</span><button type="button" class="ai-btn" data-ovon="on">Turn on</button><button type="button" class="ov-on-later" data-ovon="later">Not now</button>'}</div>`;
   }
   function ovOff() { // the overview slot while overviews are off: the card, or nothing
-    if (offerOn()) { if (!$('#ov .ov-on')) paintCard(); $('#ov').hidden = false; }
+    // A card painted from the last-known state is repainted when Tinfoil turned out older (or newer) than that.
+    if (offerOn()) { if (!$('#ov .ov-on') || (cardKind !== 'own' && cardKind !== wantCard())) paintCard(); $('#ov').hidden = false; }
     else { $('#ov').hidden = true; if ($('#ov .ov-on')) $('#ov').innerHTML = ''; }
   }
   function ovNow() { // overviews just came on: the current query's overview streams in
@@ -93,17 +100,18 @@
     catch (err) {
       if (refusedHere(err) && window.parent !== window) return openOwn();
       paintCard();
-      $('#ov .ov-on-t').textContent = `Could not turn on AI overviews (${err.message}). Check the Tinfoil app and try again.`;
+      $('#ov .ov-on-t').textContent = 'Could not turn on AI overviews. Check the Tinfoil app and try again.';
     }
   });
   function paintAi(p) {
     S.ai = p;
     const on = p.mode !== 'off', t = p.tinfoil || {};
     $('#ai').hidden = !(on || t.installed);
-    $('#ai-btn').hidden = !on && !t.connected;
+    $('#ai-btn').hidden = !on && (!t.connected || tinfoilOld(t));
     $('#ai-btn').textContent = on ? 'Turn off' : 'Turn on';
     $('#ai-btn').setAttribute('aria-pressed', String(on));
     $('#ai-sub').textContent = on ? `On · private answers from Tinfoil (${p.model}).`
+      : tinfoilOld(t) ? NEEDS_UPDATE
       : t.connected ? 'A short private answer above your results, from Tinfoil. Uses your Tinfoil credit.' : 'Connect Tinfoil in the Tinfoil app first, then turn this on here.';
     if (S.config) {
       const was = S.config.capabilities.overview;
@@ -128,7 +136,7 @@
       } else {
         await turnOn();
       }
-    } catch (e) { $('#ai-sub').textContent = `Could not change AI overviews (${e.message}). Check the Tinfoil app and try again.`; }
+    } catch (e) { $('#ai-sub').textContent = 'Could not change AI overviews. Check the Tinfoil app and try again.'; }
     finally { b.disabled = false; }
   });
 
