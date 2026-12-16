@@ -3,6 +3,8 @@
  * and the overview for the current query streams in. "Not now" hides it on this device (the AI overviews section on
  * the start screen keeps its Turn on). With Tinfoil not connected there is no card. When the token request is refused
  * (the trusted-page check), Search's own page opens at its AI overviews section instead of failing silently.
+ * A connected Tinfoil too old to hand out app tokens (no `apps` in /api/connection, 404 on /api/app-tokens, the
+ * live-transcription fork build of wizard-tinfoil#50) gets no Turn on: the card and the section say Tinfoil needs an update.
  * Runs the REAL server.py behind a small gateway with a fake Tinfoil app (connection, app tokens, /v1 models and a
  * streaming chat answer) and a fake SearXNG, in a phone (412), a wide desktop (1440) and a narrow desktop (900) window.
  * Screenshots go to $QA_EVIDENCE (default evidence/), named with $QA_PHASE.
@@ -19,11 +21,12 @@ const port = 20000 + Math.floor(Math.random() * 20000);
 const json = (res, o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 const body = req => new Promise(r => { let b = ''; req.on('data', c => { b += c; }); req.on('end', () => r(b)); });
 // Fake Tinfoil app (wizard-tinfoil app/server.py): connection state, per-app tokens, the private /v1 gateway.
-const T = { connected: true, refuse: false, tokens: new Set() };
+const T = { connected: true, refuse: false, old: false, tokens: new Set() };
 async function tinfoil(req, res, p) {
-  if (p === '/api/connection') return json(res, T.connected ? { status: 'connected', credentialStored: true } : { status: 'disconnected' });
+  if (p === '/api/connection') return json(res, T.connected ? { status: 'connected', credentialStored: true, ...(T.old ? {} : { apps: [] }) } : { status: 'disconnected' });
   if (p === '/api/app-tokens' && req.method === 'POST') {
     await body(req);
+    if (T.old) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
     if (T.refuse || req.headers['x-wizard-request'] !== '1') return json(res, { error: 'Use the trusted connection page.' }, 403);
     if (!T.connected) return json(res, { error: 'Connect Tinfoil first.' }, 409);
     const token = 'tok-' + Math.random().toString(36).slice(2) + 'x'.repeat(30); T.tokens.add(token);
@@ -146,6 +149,20 @@ const gateway = http.createServer((req, res) => {
         if (ownPage) { await ownPage.screenshot({ path: path.join(evidence, `own-${tag}-${vw}.png`) }); await ownPage.close(); }
       } else check(false, `${where}: refused path (no card)`);
       await page.close();
+      // 5. A connected Tinfoil without app tokens (wizard-tinfoil#50): no Turn on, plain words, no status code.
+      T.refuse = false; T.old = true; await off();
+      page = await fresh();
+      await page.waitForSelector('#web li .t'); await page.waitForTimeout(800);
+      let said = await card(page);
+      const tap = await page.$('#ov .ov-on [data-ovon="on"]');
+      if (tap) { await tap.click(); await page.waitForTimeout(800); said = await card(page); }
+      await page.screenshot({ path: path.join(evidence, `old-${tag}-${vw}.png`) });
+      check(!tap && /Tinfoil needs an update/.test(said), `${where}: an old Tinfoil gets no Turn on, the card says it needs an update (${JSON.stringify(said)})`);
+      check(!/\d{3}/.test(said), `${where}: no status code in the card (${JSON.stringify(said)})`);
+      await page.goto(base); await page.waitForTimeout(800);
+      const sec = await page.evaluate(() => ({ sub: document.querySelector('#ai-sub').textContent, btn: !document.querySelector('#ai-btn').hidden }));
+      check(/Tinfoil needs an update/.test(sec.sub) && !sec.btn, `${where}: the AI overviews section says Tinfoil needs an update, no Turn on ${JSON.stringify(sec)}`);
+      await page.close(); T.old = false;
       await ctx.close();
     }
     check(errors.length === 0, 'no page errors ' + JSON.stringify(errors));

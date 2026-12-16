@@ -69,15 +69,18 @@
   // A connected Tinfoil too old to hand out app tokens (no `apps` in its status): say it needs an update, no Turn on.
   const tinfoilOld = t => !!t?.connected && t.appTokens === false;
   const NEEDS_UPDATE = 'Tinfoil needs an update before AI overviews can turn on. Update Tinfoil in the App Store, then come back.';
+  let cardKind = ''; // which card is up: on | old | own (refused here, links to Search's own page)
+  const wantCard = () => tinfoilOld(S.ai?.tinfoil) ? 'old' : 'on';
   function paintCard(refused) {
-    $('#ov').hidden = false;
+    $('#ov').hidden = false; cardKind = refused ? 'own' : wantCard();
     $('#ov').innerHTML = `<div class="ov-on" role="group" aria-label="AI overview">${refused
       ? `<span class="ov-on-t">Turn on AI overviews on Search's own page.</span><a class="ai-btn" data-ovon="own" href="${esc(OWN_AI)}" target="_blank" rel="noopener">Open Search ↗</a>`
-      : tinfoilOld(S.ai?.tinfoil) ? `<span class="ov-on-t">${esc(NEEDS_UPDATE)}</span><button type="button" class="ov-on-later" data-ovon="later">Not now</button>`
+      : cardKind === 'old' ? `<span class="ov-on-t">${esc(NEEDS_UPDATE)}</span><button type="button" class="ov-on-later" data-ovon="later">Not now</button>`
       : '<span class="ov-on-t"><i>✦</i> AI overview is off</span><button type="button" class="ai-btn" data-ovon="on">Turn on</button><button type="button" class="ov-on-later" data-ovon="later">Not now</button>'}</div>`;
   }
   function ovOff() { // the overview slot while overviews are off: the card, or nothing
-    if (offerOn()) { if (!$('#ov .ov-on')) paintCard(); $('#ov').hidden = false; }
+    // A card painted from the last-known state is repainted when Tinfoil turned out older (or newer) than that.
+    if (offerOn()) { if (!$('#ov .ov-on') || (cardKind !== 'own' && cardKind !== wantCard())) paintCard(); $('#ov').hidden = false; }
     else { $('#ov').hidden = true; if ($('#ov .ov-on')) $('#ov').innerHTML = ''; }
   }
   function ovNow() { // overviews just came on: the current query's overview streams in
