@@ -246,7 +246,7 @@
   document.addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpStop(); }, { passive: true });
   ['pointerup', 'pointercancel', 'scroll'].forEach(k => document.addEventListener(k, lpStop, { passive: true, capture: true }));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#lb').hidden) { e.stopPropagation(); $('#lb').hidden = true; } }, true);
-  // Keyboard first (issue #100): `/` outside a text field jumps to the search box with its text selected, like most
+  // Keyboard first (issue 100): `/` outside a text field jumps to the search box with its text selected, like most
   // search pages. In a field it types; ⌥/ (the shell's keys sheet), Ctrl+/ and ⌘/ are left alone.
   const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
   document.addEventListener('keydown', e => {
@@ -325,6 +325,6 @@
     const q = p.get('q'), t = p.get('tab') === 'images' ? 'images' : 'all';
     if (voice) voice.restoreQuery(q).then(restored => { if (!restored) run(q, t); }).catch(() => feedback('Voice storage unavailable. Type a query to search; previous voice requests will not be replayed.'));
     else run(q, t);
-  } else setTimeout(() => { if (deskFocus() && location.hash !== '#ai') $('#q').focus(); }, 50); // Hosted on a phone: no focus, so no keyboard (issue #100: desktop gets it).
+  } else setTimeout(() => { if (deskFocus() && location.hash !== '#ai') $('#q').focus(); }, 50); // Hosted on a phone: no focus, so no keyboard (issue 100: desktop gets it).
   window.WizardSearch = { run, tab, state: () => ({ q: S.q, tab: S.tab, images: S.images?.images?.length || 0, web: S.web?.results?.length || 0, overview: !!S.ov?.answer && !S.ov?.streaming, streaming: !!S.ov?.streaming }) };
 })();
