@@ -40,7 +40,8 @@ const ctx = {
   EventSource: function () { this.close = () => {}; this.addEventListener = () => {}; },
   scrollTo() {}, addEventListener(k, f) { (winListeners[k] ||= []).push(f); }, innerWidth: 1440,
   matchMedia: q => ({ matches: pointer === 'fine' && /pointer: fine/.test(q) }),
-  WizardApp: { hosted: true, ready() {}, back: { register() { return () => {}; } } },
+  // hosted stays false: on a box the shell answers only after Search's first focus would run (phone case).
+  WizardApp: { hosted: false, ready() {}, back: { register() { return () => {}; } } },
 };
 ctx.window = ctx;
 vm.createContext(ctx);

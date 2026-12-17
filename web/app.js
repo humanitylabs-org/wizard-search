@@ -254,8 +254,9 @@
     e.preventDefault(); const q = $('#q'); q.focus({ preventScroll: true }); q.select();
   });
   // Desktop (a mouse or trackpad): the caret waits in the box when Search opens or comes back to the front with no
-  // search in progress. A phone (touch) never gets it: focusing would raise the keyboard over the page.
-  const deskFocus = () => !window.WizardApp?.hosted || !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+  // search in progress. A phone (touch) never gets it: focusing would raise the keyboard over the page. Decided by the
+  // pointer alone: WizardApp.hosted turns true only after the first focus would already have run.
+  const deskFocus = () => !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   addEventListener('focus', () => setTimeout(() => {
     if (!S.q && deskFocus() && $('#lb').hidden && location.hash !== '#ai' && (!document.activeElement || document.activeElement === document.body)) $('#q').focus({ preventScroll: true });
   }, 0));
@@ -325,6 +326,6 @@
     const q = p.get('q'), t = p.get('tab') === 'images' ? 'images' : 'all';
     if (voice) voice.restoreQuery(q).then(restored => { if (!restored) run(q, t); }).catch(() => feedback('Voice storage unavailable. Type a query to search; previous voice requests will not be replayed.'));
     else run(q, t);
-  } else setTimeout(() => { if (deskFocus() && location.hash !== '#ai') $('#q').focus(); }, 50); // Hosted on a phone: no focus, so no keyboard (issue 100: desktop gets it).
+  } else setTimeout(() => { if (deskFocus() && location.hash !== '#ai') $('#q').focus(); }, 50); // A phone: no focus, so no keyboard (issue 100: desktop gets it).
   window.WizardSearch = { run, tab, state: () => ({ q: S.q, tab: S.tab, images: S.images?.images?.length || 0, web: S.web?.results?.length || 0, overview: !!S.ov?.answer && !S.ov?.streaming, streaming: !!S.ov?.streaming }) };
 })();
