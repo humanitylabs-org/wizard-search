@@ -246,6 +246,19 @@
   document.addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpStop(); }, { passive: true });
   ['pointerup', 'pointercancel', 'scroll'].forEach(k => document.addEventListener(k, lpStop, { passive: true, capture: true }));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#lb').hidden) { e.stopPropagation(); $('#lb').hidden = true; } }, true);
+  // Keyboard first (issue #100): `/` outside a text field jumps to the search box with its text selected, like most
+  // search pages. In a field it types; ⌥/ (the shell's keys sheet), Ctrl+/ and ⌘/ are left alone.
+  const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
+  document.addEventListener('keydown', e => {
+    if (e.key !== '/' || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented || typing(e.target) || !$('#lb').hidden) return;
+    e.preventDefault(); const q = $('#q'); q.focus({ preventScroll: true }); q.select();
+  });
+  // Desktop (a mouse or trackpad): the caret waits in the box when Search opens or comes back to the front with no
+  // search in progress. A phone (touch) never gets it: focusing would raise the keyboard over the page.
+  const deskFocus = () => !window.WizardApp?.hosted || !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+  addEventListener('focus', () => setTimeout(() => {
+    if (!S.q && deskFocus() && $('#lb').hidden && location.hash !== '#ai' && (!document.activeElement || document.activeElement === document.body)) $('#q').focus({ preventScroll: true });
+  }, 0));
 
   if (!window.WizardApp) { $('#setup').hidden = false; $('#setup-status').textContent = 'Wizard shared client missing. Configure the gateway resource /wizard-os-home/core/app-client.js before opening Search.'; return; }
   WizardApp.ready({ name: 'Search', version: '0.3.22' });
@@ -312,6 +325,6 @@
     const q = p.get('q'), t = p.get('tab') === 'images' ? 'images' : 'all';
     if (voice) voice.restoreQuery(q).then(restored => { if (!restored) run(q, t); }).catch(() => feedback('Voice storage unavailable. Type a query to search; previous voice requests will not be replayed.'));
     else run(q, t);
-  } else setTimeout(() => { if (!window.WizardApp?.hosted && location.hash !== '#ai') $('#q').focus(); }, 50); // Hosted orb defaults to Search; explicit field focus still dictates.
+  } else setTimeout(() => { if (deskFocus() && location.hash !== '#ai') $('#q').focus(); }, 50); // Hosted on a phone: no focus, so no keyboard (issue #100: desktop gets it).
   window.WizardSearch = { run, tab, state: () => ({ q: S.q, tab: S.tab, images: S.images?.images?.length || 0, web: S.web?.results?.length || 0, overview: !!S.ov?.answer && !S.ov?.streaming, streaming: !!S.ov?.streaming }) };
 })();
